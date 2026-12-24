@@ -11,26 +11,43 @@ Agente de ingeniería e integración CAD basado en el protocolo **Model Context 
 
 ## 👋 Empezar desde cero (sin saber programar)
 
-Si nunca programaste ni configuraste herramientas de IA, seguí estos 5 pasos simples:
+Si nunca programaste ni configuraste herramientas de IA, primero prepará la carpeta y luego **elegí el método que prefieras**: instalar con el archivo `.bat` o directamente conversando con la skill del agente.
 
-1. **Descargá y descomprimí la carpeta del agente** (si recibiste un `.zip`, clic derecho → *Extraer todo...* en una carpeta sin espacios, por ejemplo `C:\Descargas\Agente_AutoCAD`).
-2. **Asegurate de tener AutoCAD 2021 o superior** instalado. También vas a necesitar **Python 3.10+**, pero no hace falta instalarlo antes a mano: el propio asistente te avisa si falta y te ofrece instalarlo automáticamente (si lo instalás manualmente desde python.org, marcá la casilla **"Add python.exe to PATH"**).
-3. **Hacé doble clic en `instalar.bat`.**
+### Antes de empezar
+1. **Descargá y descomprimí la carpeta del agente** (si descargaste el `.zip` desde *Releases*, clic derecho → *Extraer todo...* en una carpeta sin espacios, por ejemplo `C:\Descargas\Agente_AutoCAD`).
+2. **Asegurate de tener AutoCAD 2021 o superior** instalado. También vas a necesitar **Python 3.10+**, pero no hace falta instalarlo antes a mano: tanto el asistente visual como la skill te avisan si falta y te guían para instalarlo automáticamente (si lo instalás manualmente desde python.org, marcá la casilla **"Add python.exe to PATH"**).
+
+---
+
+### Elegí cómo instalarlo
+
+#### Opción A — Instalar con el asistente visual (`instalar.bat`)
+1. **Hacé doble clic en `instalar.bat`.**
    > **¿Aparece un cartel azul de Windows (*"Windows protegió su PC"*)?** Es normal en archivos `.bat` descargados. Hacé clic en **"Más información"** y luego en **"Ejecutar de todas formas"**.
-4. **Dejá las opciones sugeridas y hacé clic en "Instalar y Configurar".** Esperá entre 1 y 2 minutos mientras se descargan los componentes necesarios (no cierres la ventana).
-5. **Recomendado — Autorizá en AutoCAD las rutinas LISP de la carpeta instalada** (para que AutoCAD acepte cualquier `.lsp` de esa carpeta sin mostrar advertencias de seguridad al usarlo en ventana abierta; el modo en segundo plano ya funciona sin esto):
-   1. Abrí AutoCAD, escribí `OPTIONS` (o `OP`) y presioná `Enter`.
-   2. Entrá en la pestaña **Files** (*Archivos*).
-   3. Hacé clic en el **`+`** de **Trusted Locations** (*Ubicaciones de confianza*).
-   4. Hacé clic en **Add...** (*Añadir...*) y luego en **Browse...** (*Examinar...*).
-   5. Elegí la carpeta donde instalaste el agente y agregale **`\...`** al final (por ejemplo, `C:\AgenteCAD\...`). El sufijo `\...` autoriza automáticamente todas sus subcarpetas (`lisp-library`, `.agents\skills`, etc.). *(Si vinculaste una carpeta externa de rutinas LISP, repetí este paso con esa ruta terminada en `\...`.)*
-   6. Si AutoCAD muestra un cartel de confirmación de seguridad, hacé clic en **Continue** (*Continuar*).
-   7. Pulsá **Apply** (*Aplicar*) y luego **OK** (*Aceptar*).
-   - *Alternativa rápida por línea de comandos:* agregar `;C:\AgenteCAD\...` a la variable de sistema `TRUSTEDPATHS` (manteniendo `SECURELOAD = 1` como configuración segura recomendada en GUI).
-6. **Reiniciá Antigravity** (o el programa de IA que uses) y escribile o decile:
+2. **Dejá las opciones sugeridas y hacé clic en "Instalar y Configurar".** Esperá entre 1 y 2 minutos mientras se instalan los componentes necesarios (no cierres la ventana).
+3. **Reiniciá Antigravity** (o el programa de IA que uses). Si además querés personalizar disciplinas, normas o sincronización, escribile o decile:
    > **`Quiero configurar mi agente de AutoCAD con el instalador`**
+
+#### Opción B — Instalar directamente con la skill del agente (`instalador`)
+1. **Abrí la carpeta descomprimida del agente** en **Google Antigravity** (o **OpenAI Codex**) como espacio de trabajo (*Open Folder*). El agente detectará automáticamente la skill incluida en `.agents/skills/instalador/`.
+2. **Escribile o decile en el chat:**
+   > **`Quiero instalar y configurar mi agente de AutoCAD con el instalador`**
    >
-   > **Tip:** Si preferís no leer ni responder preguntas técnicas por escrito, podés activar el **modo llamada (voz)** en Antigravity y hacer la configuración conversando.
+   > **Tip:** Si preferís no leer ni responder preguntas técnicas por escrito, podés activar el **modo llamada (voz)** en Antigravity y hacer toda la instalación y configuración conversando.
+3. El agente te va a guiar paso a paso (verificando AutoCAD y Python, preparando el entorno `.venv`, registrando el servidor MCP, configurando tu biblioteca AutoLISP y tus normas en `MEMORY.md`) pidiéndote confirmación antes de cada cambio. Al terminar, **reiniciá Antigravity** para activar el servidor MCP.
+
+---
+
+### Paso final recomendado (para ambas opciones) — Autorizá en AutoCAD las rutinas LISP
+Para que AutoCAD acepte cualquier `.lsp` de la carpeta instalada sin mostrar advertencias de seguridad al usarlo en ventana abierta (el modo en segundo plano ya funciona sin esto):
+1. Abrí AutoCAD, escribí `OPTIONS` (o `OP`) y presioná `Enter`.
+2. Entrá en la pestaña **Files** (*Archivos*).
+3. Hacé clic en el **`+`** de **Trusted Locations** (*Ubicaciones de confianza*).
+4. Hacé clic en **Add...** (*Añadir...*) y luego en **Browse...** (*Examinar...*).
+5. Elegí la carpeta donde instalaste el agente y agregale **`\...`** al final (por ejemplo, `C:\AgenteCAD\...`). El sufijo `\...` autoriza automáticamente todas sus subcarpetas (`lisp-library`, `.agents\skills`, etc.). *(Si vinculaste una carpeta externa de rutinas LISP, repetí este paso con esa ruta terminada en `\...`.)*
+6. Si AutoCAD muestra un cartel de confirmación de seguridad, hacé clic en **Continue** (*Continuar*).
+7. Pulsá **Apply** (*Aplicar*) y luego **OK** (*Aceptar*).
+- *Alternativa rápida por línea de comandos:* agregar `;C:\AgenteCAD\...` a la variable de sistema `TRUSTEDPATHS` (manteniendo `SECURELOAD = 1` como configuración segura recomendada en GUI).
 
 ---
 
@@ -80,6 +97,13 @@ Ejecuta en una terminal de comandos (CMD o PowerShell):
 ```bat
 setup_local.bat
 ```
+
+### Opción 3: Instalación Conversacional con la Skill `instalador`
+Abrí la carpeta del repositorio en **Google Antigravity** u **OpenAI Codex** y pedile al agente:
+```text
+Quiero instalar y configurar mi agente de AutoCAD con el instalador
+```
+La skill [`.agents/skills/instalador/SKILL.md`](.agents/skills/instalador/SKILL.md) guía todo el despliegue por fases (entorno Python/AutoCAD, clientes MCP, biblioteca AutoLISP, sincronización Git y normas base), con soporte para **modo llamada (voz)**.
 
 ---
 
