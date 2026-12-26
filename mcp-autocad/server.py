@@ -2387,6 +2387,8 @@ def build_headless_plot_script(
 
     orient_flag = "_Landscape" if orientation.strip().lower().startswith("l") else "_Portrait"
     is_model = layout_name.strip().lower() in ("model", "model_space", "modelspace")
+    raw_ctb = (ctb_style or "").strip()
+    ctb_value = "." if raw_ctb.lower() in ("", "none", "ninguno", ".") else raw_ctb
 
     if is_model:
         plot_lines = (
@@ -2405,7 +2407,7 @@ def build_headless_plot_script(
             "_Fit\n"
             "_Center\n"
             "_Yes\n"
-            f"{ctb_style}\n"
+            f"{ctb_value}\n"
             "_Yes\n"
             "_As\n"
             f'"{out_posix}"\n'
@@ -2431,7 +2433,7 @@ def build_headless_plot_script(
             "_Fit\n"
             "_Center\n"
             "_Yes\n"
-            f"{ctb_style}\n"
+            f"{ctb_value}\n"
             "_Yes\n"
             "_No\n"
             "_No\n"
