@@ -860,7 +860,7 @@ def _order_roots_for_candidate(candidate: Path, allowed_roots: List[Path]) -> Li
     return allowed_roots
 
 
-def _resolve_and_verify_skill_load_path(raw_target: str) -> Path:
+def _resolve_and_verify_skill_load_path(raw_target: str, base_dir: Optional[Path] = None) -> Path:
     """Resolves a literal path from (load "...") and ensures it is an existing .lsp file inside ALLOWED_LISP_ROOTS."""
     unescaped = raw_target.replace("\\\\", "\\")
     candidate = Path(unescaped)
@@ -871,14 +871,19 @@ def _resolve_and_verify_skill_load_path(raw_target: str) -> Path:
     if not candidate.is_absolute():
         search_roots = _order_roots_for_candidate(candidate, allowed_roots)
         found = None
-        for root in search_roots:
-            for sub_cand in [candidate, Path("Agente") / candidate, Path("agente") / candidate]:
-                cand = (root / sub_cand).resolve()
-                if cand.exists():
-                    found = cand
+        if base_dir is not None:
+            sibling = (base_dir / candidate).resolve()
+            if sibling.exists():
+                found = sibling
+        if not found:
+            for root in search_roots:
+                for sub_cand in [candidate, Path("Agente") / candidate, Path("agente") / candidate]:
+                    cand = (root / sub_cand).resolve()
+                    if cand.exists():
+                        found = cand
+                        break
+                if found:
                     break
-            if found:
-                break
         if not found:
             if (AGENTE_ROOT / candidate).exists():
                 found = (AGENTE_ROOT / candidate).resolve()
@@ -923,6 +928,8 @@ def validate_lisp_safety(
     lisp_code: str,
     _depth: int = 0,
     allow_trusted_file_write: bool = False,
+    _active_stack: Tuple[Path, ...] = (),
+    _base_dir: Optional[Path] = None,
 ) -> None:
     """
     Circuit breaker: ensures no dangerous OS-level functions are executed via AutoLISP.
@@ -962,20 +969,45 @@ def validate_lisp_safety(
                 "Security circuit breaker: Dynamic or non-literal (load ...) calls are forbidden."
             )
         raw_target = call_match.group(1)
-        candidate = _resolve_and_verify_skill_load_path(raw_target)
+        candidate = _resolve_and_verify_skill_load_path(raw_target, base_dir=_base_dir)
+        if candidate in _active_stack:
+            raise ValueError(
+                f"Security circuit breaker: Circular (load ...) dependency detected involving '{candidate.name}'."
+            )
         if candidate.exists() and candidate.is_file():
             validate_lisp_safety(
                 read_lisp_file(candidate),
                 _depth=_depth + 1,
                 allow_trusted_file_write=False,
+                _active_stack=_active_stack + (candidate,),
+                _base_dir=candidate.parent,
             )
 
 
-def normalize_skill_loads(lisp_code: str) -> str:
+def _has_literal_load_calls(lisp_code: str) -> bool:
+    """Returns True if lisp_code contains any literal (load "...") call outside strings/comments."""
+    scan_target = strip_lisp_comments(lisp_code, mask_strings=False)
+    masked_target = strip_lisp_comments(lisp_code, mask_strings=True)
+    for load_match in re.finditer(r"\(\s*load\b", masked_target, re.IGNORECASE):
+        if LITERAL_LOAD_CALL_RE.match(scan_target[load_match.start():]):
+            return True
+    return False
+
+
+def normalize_skill_loads(
+    lisp_code: str,
+    _depth: int = 0,
+    _active_stack: Tuple[Path, ...] = (),
+    _base_dir: Optional[Path] = None,
+) -> str:
     """
-    Rewrites validated (load "...") calls outside strings/comments to canonical POSIX paths inside ALLOWED_LISP_ROOTS
-    so AutoCAD resolves them reliably regardless of the active DWG directory.
+    Rewrites validated (load "...") calls outside strings/comments to canonical POSIX paths inside ALLOWED_LISP_ROOTS.
+    When a loaded module itself contains nested (load "...") calls, recursively bundles that module inline inside a
+    (progn ...) block so AutoCAD resolves multi-level dependencies regardless of cwd or Support File Search Path.
     """
+    if _depth > 5:
+        raise ValueError("Security circuit breaker: Maximum (load ...) nesting depth exceeded.")
+
     scan_target = strip_lisp_comments(lisp_code, mask_strings=False)
     masked_target = strip_lisp_comments(lisp_code, mask_strings=True)
     replacements: List[Tuple[int, int, str]] = []
@@ -984,13 +1016,31 @@ def normalize_skill_loads(lisp_code: str) -> str:
         call_match = LITERAL_LOAD_CALL_RE.match(scan_target[pos:])
         if call_match:
             raw_target = call_match.group(1)
-            candidate = _resolve_and_verify_skill_load_path(raw_target)
-            abs_start = pos + call_match.start(1)
-            abs_end = pos + call_match.end(1)
-            replacements.append((abs_start, abs_end, candidate.as_posix()))
+            candidate = _resolve_and_verify_skill_load_path(raw_target, base_dir=_base_dir)
+            if candidate in _active_stack:
+                raise ValueError(
+                    f"Security circuit breaker: Circular (load ...) dependency detected involving '{candidate.name}'."
+                )
+            child_code = read_lisp_file(candidate)
+            if _has_literal_load_calls(child_code):
+                validate_lisp_structure(child_code)
+                bundled_child = normalize_skill_loads(
+                    child_code,
+                    _depth=_depth + 1,
+                    _active_stack=_active_stack + (candidate,),
+                    _base_dir=candidate.parent,
+                )
+                abs_start = pos + call_match.start()
+                abs_end = pos + call_match.end()
+                replacement = f"(progn\n;; [MCP_BUNDLED_LOAD: {candidate.name}]\n{bundled_child.rstrip()}\n)"
+                replacements.append((abs_start, abs_end, replacement))
+            else:
+                abs_start = pos + call_match.start(1)
+                abs_end = pos + call_match.end(1)
+                replacements.append((abs_start, abs_end, candidate.as_posix()))
     out = lisp_code
-    for start_idx, end_idx, new_path in reversed(replacements):
-        out = out[:start_idx] + new_path + out[end_idx:]
+    for start_idx, end_idx, new_text in reversed(replacements):
+        out = out[:start_idx] + new_text + out[end_idx:]
     return out
 
 
@@ -1351,13 +1401,55 @@ def is_development_staging_dir(root: Optional[Path] = None) -> bool:
     return False
 
 
+def _is_windows_junction_or_symlink(path: Path) -> bool:
+    """Returns True if path is a symlink, Windows NTFS junction, or any filesystem reparse point (including broken links)."""
+    try:
+        if path.is_symlink():
+            return True
+        is_junc = getattr(os.path, "isjunction", None)
+        if callable(is_junc) and is_junc(str(path)):
+            return True
+        lstat_res = os.lstat(str(path))
+        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400)
+        return bool(getattr(lstat_res, "st_file_attributes", 0) & reparse_flag)
+    except OSError:
+        return False
+
+
+def _remove_skill_sync_target(target: Path) -> None:
+    """Safely removes a junction/symlink (without touching its target) or a stale flat copy directory/file."""
+    if _is_windows_junction_or_symlink(target):
+        try:
+            os.rmdir(str(target))
+            return
+        except OSError:
+            pass
+        try:
+            target.unlink()
+            return
+        except OSError:
+            pass
+        subprocess.run(
+            ["cmd", "/c", "rmdir", str(target)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return
+    if target.is_dir():
+        shutil.rmtree(target)
+    elif target.exists():
+        target.unlink()
+
+
 def sync_skill_to_global_ides(skill_dir: Path, clean_slug: str, force: bool = False) -> List[str]:
-    """Links or copies a skill folder into global Antigravity and Codex skill directories (skipped in development staging folder)."""
+    """Links (NTFS junction) or cleanly copies a skill folder into global Antigravity and Codex skill directories."""
     if not force and is_development_staging_dir():
         logging.info(f"Skipping global IDE skill sync for '{clean_slug}' (development staging mode active).")
         return []
     synced_locations: List[str] = []
     home = Path.home()
+    src_resolved = skill_dir.resolve()
     target_dirs = [
         home / ".gemini" / "config" / "skills" / clean_slug,
         home / ".codex" / "skills" / clean_slug,
@@ -1365,18 +1457,27 @@ def sync_skill_to_global_ides(skill_dir: Path, clean_slug: str, force: bool = Fa
     for target in target_dirs:
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            if not target.exists():
+            is_link = _is_windows_junction_or_symlink(target)
+            if is_link:
                 try:
-                    subprocess.run(
-                        ["cmd", "/c", "mklink", "/J", str(target), str(skill_dir)],
-                        check=True,
-                        capture_output=True,
-                        text=True,
-                    )
-                except Exception:
-                    shutil.copytree(skill_dir, target, dirs_exist_ok=True)
-            if not target.exists() or (target.is_dir() and not target.is_symlink() and target.resolve() != skill_dir.resolve()):
-                shutil.copytree(skill_dir, target, dirs_exist_ok=True)
+                    points_to_src = target.resolve(strict=True) == src_resolved
+                except OSError:
+                    points_to_src = False
+                if points_to_src:
+                    synced_locations.append(str(target))
+                    continue
+                _remove_skill_sync_target(target)
+            elif target.exists():
+                _remove_skill_sync_target(target)
+            try:
+                subprocess.run(
+                    ["cmd", "/c", "mklink", "/J", str(target), str(src_resolved)],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+            except Exception:
+                shutil.copytree(src_resolved, target)
             synced_locations.append(str(target))
         except Exception as exc:
             logging.warning(f"Could not sync global skill to {target}: {exc}")
