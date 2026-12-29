@@ -15,17 +15,13 @@
 
 1. Creá una rama nueva a partir de `main`.
 2. Hacé cambios acotados y enfocados en un solo objetivo.
-3. Si modificaste archivos incluidos en la especificación JSON empaquetada (`especificacion_del_agente_y_mcp_autocad_2021-V2.0.0.json`), ejecutá:
-   ```powershell
-   python pack_spec.py
-   ```
-4. Antes de abrir el PR, verificá que pasen las suites de prueba y auditoría:
+3. Antes de abrir el PR, verificá que pasen las suites de prueba y auditoría:
    ```powershell
    python run_tests_v2.0.0.py
    python -m unittest discover -s tests -v
    python .agents/skills/cad-biblioteca-auditor/scripts/audit_biblioteca_skills.py --agent-root . --markdown
    ```
-5. Abrí el Pull Request explicando qué cambia, por qué y cómo lo verificaste.
+4. Abrí el Pull Request explicando qué cambia, por qué y cómo lo verificaste.
 
 ## Invariantes técnicas del proyecto
 

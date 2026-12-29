@@ -203,6 +203,14 @@ class TestAuditBibliotecaSkills(unittest.TestCase):
         self.assertEqual(report["circuit_breaker_sync"]["drift_count"], 0)
         self.assertEqual(report["circuit_breaker_sync"]["parse_error_count"], 0)
         self.assertEqual(report["counts"]["CRITICO"], 0)
+        self.assertEqual(report["counts"]["MEDIO"], 0)
+        self.assertEqual(report["counts"]["MEJORA"], 0)
+        self.assertTrue(
+            (REPO_ROOT / ".agents" / "skills" / "instalador" / "references" / "guia-fases-y-verificacion.md").is_file()
+        )
+        self.assertTrue(
+            (REPO_ROOT / ".agents" / "subagents" / "audit-challenger.md").is_file()
+        )
         self.assertLess(report["metrics"]["hygiene"]["memory_bytes"], 20480)
         # Ensure single-repo mode does not double-scan or emit split-repo false positives
         codes = {f["code"] for f in report["findings"]}

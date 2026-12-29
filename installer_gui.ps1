@@ -502,44 +502,24 @@ $btnInstall.Add_Click({
     $progressBar.Visible = $true
     $progressBar.Value = 10
 
-    $lblStatusBottom.Text = "[1/5] Extrayendo archivos del paquete de especificación..."
+    $lblStatusBottom.Text = "[1/5] Copiando archivos del repositorio del agente..."
     $form.Refresh()
 
     try {
-        # 1. Localizar archivo JSON maestro de especificacion o directorio fuente
+        # 1. Localizar directorio fuente del repositorio
         $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Definition }
         if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 
-        $sourceJson = $null
-        $candJsons = Get-ChildItem -Path $scriptDir -Filter "especificacion_del_agente_y_mcp_autocad_2021-V*.json" | Sort-Object Name -Descending
-        if ($candJsons.Count -gt 0) {
-            $sourceJson = $candJsons[0].FullName
-        }
-
-        # 2. Desempaquetar o copiar archivos a la carpeta destino
+        # 2. Copiar archivos directamente desde el repositorio a la carpeta destino
         New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
 
-        if ($sourceJson) {
-            $rawJson = Get-Content -Path $sourceJson -Raw -Encoding UTF8 | ConvertFrom-Json
-            foreach ($d in $rawJson.directory_tree) {
-                $dPath = Join-Path $targetDir $d
-                New-Item -ItemType Directory -Path $dPath -Force | Out-Null
-            }
-            foreach ($f in $rawJson.files) {
-                $rel = $f.path
-                $cnt = $f.content
-                $outPath = Join-Path $targetDir $rel
-                $outDir = Split-Path $outPath -Parent
-                if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir -Force | Out-Null }
-                [System.IO.File]::WriteAllText($outPath, $cnt, [System.Text.UTF8Encoding]::new($false))
-            }
-        } elseif (Test-Path (Join-Path $scriptDir "mcp-autocad\server.py")) {
-            # Modo repositorio crudo / directorio fuente
+        if (Test-Path (Join-Path $scriptDir "mcp-autocad\server.py")) {
+            # Modo repositorio fuente directo
             $resolvedSrc = (Resolve-Path $scriptDir).Path
             $resolvedDst = (Resolve-Path $targetDir -ErrorAction SilentlyContinue)
             $dstPath = if ($resolvedDst) { $resolvedDst.Path } else { $targetDir }
             if ($resolvedSrc -ne $dstPath) {
-                foreach ($item in @(".agents", "docs", "lisp-library", "mcp-autocad", "scripts", "requirements.txt", "setup_local.bat", "AGENTS.md", "MEMORY.md", ".gitignore", "README.md", "LICENSE", "run_tests_v2.0.0.py")) {
+                foreach ($item in @(".agents", "docs", "lisp-library", "mcp-autocad", "scripts", "tests", "requirements.txt", "setup_local.bat", "AGENTS.md", "MEMORY.md", ".gitignore", "README.md", "CONTRIBUTING.md", "LICENSE", "run_tests_v2.0.0.py")) {
                     $itemSrc = Join-Path $scriptDir $item
                     if (Test-Path $itemSrc) {
                         $itemDst = Join-Path $targetDir $item
@@ -553,11 +533,11 @@ $btnInstall.Add_Click({
                 }
             }
         } else {
-            throw "No se encontró el archivo de especificación JSON ni los archivos del servidor en $scriptDir."
+            throw "No se encontraron los archivos del servidor (mcp-autocad\server.py) en $scriptDir."
         }
 
         # Asegurar copia de instaladores auxiliares, documentación, scripts y pruebas en destino
-        foreach ($aux in @("installer_gui.ps1", "instalar.bat", "unpack_spec.py", "pack_spec.py", "README.md", "LICENSE", "run_tests_v2.0.0.py", "docs", "scripts")) {
+        foreach ($aux in @("installer_gui.ps1", "instalar.bat", "README.md", "CONTRIBUTING.md", "LICENSE", "run_tests_v2.0.0.py", "docs", "scripts", "tests")) {
             $auxSrc = Join-Path $scriptDir $aux
             if (Test-Path $auxSrc) {
                 $auxDst = Join-Path $targetDir $aux
@@ -573,14 +553,6 @@ $btnInstall.Add_Click({
                 }
             }
         }
-        if ($sourceJson) {
-            $specDst = Join-Path $targetDir (Split-Path $sourceJson -Leaf)
-            $srcFull = [System.IO.Path]::GetFullPath($sourceJson)
-            $dstFull = [System.IO.Path]::GetFullPath($specDst)
-            if ($srcFull -ne $dstFull) {
-                Copy-Item -Path $sourceJson -Destination $specDst -Force
-            }
-        }
 
         # Asegurar existencia de carpetas operativas esenciales
         New-Item -ItemType Directory -Path (Join-Path $targetDir "mcp-autocad\temp") -Force | Out-Null
@@ -589,6 +561,7 @@ $btnInstall.Add_Click({
         New-Item -ItemType Directory -Path (Join-Path $targetDir "docs") -Force | Out-Null
         New-Item -ItemType Directory -Path (Join-Path $targetDir "scripts") -Force | Out-Null
         New-Item -ItemType Directory -Path (Join-Path $targetDir ".agents\audits") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $targetDir ".agents\subagents") -Force | Out-Null
 
         $progressBar.Style = [System.Windows.Forms.ProgressBarStyle]::Marquee
         $lblStatusBottom.Text = "[2/5] Creando entorno de Python (.venv)..."

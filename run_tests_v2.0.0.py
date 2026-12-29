@@ -13,37 +13,59 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
-SPEC_JSON_PATH = BASE_DIR / "especificacion_del_agente_y_mcp_autocad_2021-V2.0.0.json"
 GLOBAL_SKILL_PATH = Path(os.environ.get("GEMINI_SKILLS_PATH", Path.home() / ".gemini" / "config" / "skills" / "autolisp-developer" / "SKILL.md"))
 
-print(f"=== Running Rigorous Verification Suite on V2.0.0 ({SPEC_JSON_PATH}) ===")
+print(f"=== Running Rigorous Verification Suite on V2.0.0 ({BASE_DIR}) ===")
 
-# Test 1: JSON RFC 8259 Validity
-assert SPEC_JSON_PATH.exists(), f"File not found: {SPEC_JSON_PATH}"
-raw_json = SPEC_JSON_PATH.read_text(encoding="utf-8")
-data = json.loads(raw_json)
-print("Test 1 Passed: JSON is valid RFC 8259!")
+# Test 1: Required repository directory structure
+required_dirs = [
+    "lisp-library",
+    "docs",
+    "scripts",
+    "mcp-autocad",
+    ".agents/rules",
+    ".agents/skills",
+    ".agents/subagents",
+    ".agents/audits",
+]
+for rel_dir in required_dirs:
+    dir_path = BASE_DIR / rel_dir
+    assert dir_path.is_dir(), f"Required directory missing: {dir_path}"
+print(f"Test 1 Passed: All {len(required_dirs)} required repository directories exist!")
 
-assert data["project_metadata"]["version"] == "2.0.0", "Version must be 2.0.0"
-assert "lisp-library" in data["directory_tree"], "lisp-library must be in directory_tree"
-assert "docs" in data["directory_tree"], "docs must be in directory_tree"
-
-files_dict = {f["path"]: f["content"] for f in data["files"]}
-assert "mcp-autocad/server.py" in files_dict, "server.py missing"
-assert ".agents/skills/cad-inspector-base/scripts/extract_drawing_info.lsp" in files_dict, "extract_drawing_info.lsp missing"
-assert "setup_local.bat" in files_dict, "setup_local.bat missing"
-assert "AGENTS.md" in files_dict, "AGENTS.md missing"
-assert "MEMORY.md" in files_dict, "MEMORY.md missing"
-assert ".agents/rules/autocad-invariants.md" in files_dict, "autocad-invariants.md missing"
-assert ".agents/rules/reglas-entorno-desarrollo.md" not in files_dict, "reglas-entorno-desarrollo.md must be excluded from production spec package"
-assert "lisp-library/primitives.lsp" in files_dict, "primitives.lsp missing"
-assert "lisp-library/audit_topology.lsp" in files_dict, "audit_topology.lsp missing"
-assert "docs/estabilidad_com.md" in files_dict, "docs/estabilidad_com.md missing"
-for rel_path, json_content in files_dict.items():
-    disk_path = SPEC_JSON_PATH.parent / rel_path
-    assert disk_path.exists(), f"Scaffolded file missing on disk: {disk_path}"
-    assert disk_path.read_text(encoding="utf-8") == json_content, f"Disk file out of sync with V2.0.0.json: {rel_path}"
-print(f"Test 2 Passed: All {len(files_dict)} required files present in JSON and 100% synchronized with disk!")
+# Test 2: Load required repository files directly from disk
+required_files = [
+    "mcp-autocad/server.py",
+    ".agents/skills/cad-inspector-base/scripts/extract_drawing_info.lsp",
+    ".agents/skills/autolisp-developer/SKILL.md",
+    ".agents/skills/instalador/SKILL.md",
+    ".agents/skills/instalador/references/guia-fases-y-verificacion.md",
+    ".agents/skills/cad-biblioteca-auditor/SKILL.md",
+    ".agents/skills/cad-biblioteca-auditor/scripts/audit_biblioteca_skills.py",
+    ".agents/subagents/curator.md",
+    ".agents/subagents/audit-challenger.md",
+    "setup_local.bat",
+    "installer_gui.ps1",
+    "requirements.txt",
+    "AGENTS.md",
+    "MEMORY.md",
+    ".agents/rules/autocad-invariants.md",
+    "lisp-library/primitives.lsp",
+    "lisp-library/audit_topology.lsp",
+    "docs/estabilidad_com.md",
+    "scripts/sync_from_github.ps1",
+    "scripts/register_scheduled_sync.ps1",
+    "scripts/run_sync_hidden.vbs",
+]
+assert not (BASE_DIR / ".agents/rules/reglas-entorno-desarrollo.md").exists(), (
+    "reglas-entorno-desarrollo.md must not exist in production repository"
+)
+files_dict = {}
+for rel_path in required_files:
+    disk_path = BASE_DIR / rel_path
+    assert disk_path.is_file(), f"Required repository file missing on disk: {disk_path}"
+    files_dict[rel_path] = disk_path.read_text(encoding="utf-8")
+print(f"Test 2 Passed: All {len(files_dict)} required repository files loaded directly from disk!")
 
 # Test 3: AST Parse of server.py
 server_code = files_dict["mcp-autocad/server.py"]
@@ -478,32 +500,23 @@ if GLOBAL_SKILL_PATH.exists():
 else:
     print("11.1: Global SKILL.md skipped (clean development environment without global install).")
 
-# Test 12: Unpack specification end-to-end verification
-print("\n--- Testing unpack_spec.py end-to-end ---")
-try:
-    import unpack_spec
-except ModuleNotFoundError:
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("unpack_spec", str(BASE_DIR / "unpack_spec.py"))
-    unpack_spec = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(unpack_spec)
-unpack_test_dir = Path(tempfile.gettempdir()) / "cad_test_unpack_v147"
-if unpack_test_dir.exists():
-    shutil.rmtree(unpack_test_dir, ignore_errors=True)
-unpack_spec.unpack(SPEC_JSON_PATH, unpack_test_dir)
-for rel_path in files_dict.keys():
-    unpacked_f = unpack_test_dir / rel_path
-    assert unpacked_f.exists(), f"Unpacked file missing: {unpacked_f}"
-print("12.1: unpack_spec.py successfully unpacked all files to clean directory!")
+# Test 12: Direct repository layout & legacy spec removal checks
+print("\n--- Testing direct repository layout & installer hygiene ---")
+legacy_artifacts = [
+    "especificacion_del_agente_y_mcp_autocad_2021-V2.0.0.json",
+    "pack_spec.py",
+    "unpack_spec.py",
+]
+for rel_legacy in legacy_artifacts:
+    assert not (BASE_DIR / rel_legacy).exists(), f"Legacy spec artifact must be removed: {rel_legacy}"
 
-# Test 12.2: unpack_spec.py CLI invocation with single argument (target directory)
-unpack_test_dir_cli = Path(tempfile.gettempdir()) / "cad_test_unpack_cli_v147"
-if unpack_test_dir_cli.exists():
-    shutil.rmtree(unpack_test_dir_cli, ignore_errors=True)
-cli_res = subprocess.run([sys.executable, str(BASE_DIR / "unpack_spec.py"), str(unpack_test_dir_cli)], capture_output=True, text=True)
-assert cli_res.returncode == 0, f"unpack_spec CLI failed: {cli_res.stderr}"
-assert (unpack_test_dir_cli / "mcp-autocad" / "server.py").exists(), "server.py missing in CLI unpacked directory"
-print("12.2: unpack_spec.py single-argument CLI successfully unpacked default specification!")
+installer_text = files_dict["installer_gui.ps1"]
+for forbidden_token in ("especificacion_del_agente_y_mcp_autocad", "pack_spec.py", "unpack_spec.py"):
+    assert forbidden_token not in installer_text, f"installer_gui.ps1 must not reference {forbidden_token}"
+assert 'Test-Path (Join-Path $scriptDir "mcp-autocad\\server.py")' in installer_text, (
+    "installer_gui.ps1 must copy directly from the repository source tree"
+)
+print("12.1: Legacy spec JSON/scripts removed and installer_gui.ps1 reads directly from repository!")
 
 
 # Test 13: Advanced Extensions (Spatial BBox, Field Projection, Takeoffs, Revision Diff, Critique & Headless Plot)

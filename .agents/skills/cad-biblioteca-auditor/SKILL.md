@@ -34,8 +34,9 @@ Opciones principales:
 ## 4. Flujo Básico de Trabajo
 1. Ejecutar el validador determinístico con `--json` o `--markdown`.
 2. Revisar los hallazgos priorizados (`CRITICO`, `MEDIO`, `MEJORA`), verificando `circuit_breaker_sync.drift_count` y `counts.CRITICO`.
-3. Si el registro en bitácora está habilitado, actualizar `.agents/audits/weekly-audit-log.md` con nuevos IDs (`AUD-YYYY-NNN`), cambios de estado y métricas de salud.
-4. Presentar el resumen al usuario y **esperar aprobación explícita** antes de aplicar cualquier corrección en código, Skills o memoria.
+3. *(Recomendado ante hallazgos `CRITICO`/`MEDIO` o cambios de arquitectura)* Invocar en **modo solo lectura** el subagente cuestionador definido en `.agents/subagents/audit-challenger.md` para obtener una segunda opinión sobre falsos positivos, puntos ciegos y riesgo de regresiones.
+4. Si el registro en bitácora está habilitado, actualizar `.agents/audits/weekly-audit-log.md` con nuevos IDs (`AUD-YYYY-NNN`), cambios de estado y métricas de salud.
+5. Presentar el resumen (incluyendo el veredicto del cuestionador si se ejecutó) al usuario y **esperar aprobación explícita** antes de aplicar cualquier corrección en código, Skills o memoria.
 
 ## 5. Configuración de Cadencia y Canales
 La frecuencia de ejecución programada, el modo de ejecución (local o remoto) y el canal de notificación/curaduría periódica (chat, bitácora local, correo/Gmail, webhook, etc.) **no están fijados en esta Skill**: se configuran según las preferencias de cada entorno mediante la skill `instalador`.
